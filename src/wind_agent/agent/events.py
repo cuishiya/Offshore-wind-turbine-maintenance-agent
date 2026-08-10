@@ -1,0 +1,59 @@
+from collections.abc import Callable
+from typing import Any
+
+from wind_agent.schemas import DatabaseEvidence, DocumentEvidence, RunEvent
+
+
+class EvidenceCollector:
+    """Collect the database and document evidence produced during one agent run."""
+
+    def __init__(self, on_event: Callable[[RunEvent], None] | None = None):
+        self.database_evidence: list[DatabaseEvidence] = []
+        self.document_evidence: list[DocumentEvidence] = []
+        self.on_event = on_event
+        self._counter = 0
+
+    def _next_id(self, prefix: str) -> str:
+        self._counter += 1
+        return f"{prefix}-{self._counter:03d}"
+
+    def emit(self, kind: str, message: str) -> None:
+        if self.on_event:
+            self.on_event(RunEvent(kind=kind, message=message))
+
+    def add_database(
+        self,
+        source_table: str,
+        operation: str,
+        filters: dict[str, Any],
+        rows: list[dict[str, Any]],
+    ) -> DatabaseEvidence:
+        evidence = DatabaseEvidence(
+            evidence_id=self._next_id("db"),
+            source_table=source_table,
+            operation=operation,
+            filters=filters,
+            rows=rows,
+        )
+        self.database_evidence.append(evidence)
+        return evidence
+
+    def add_document(self, hit: Any) -> DocumentEvidence:
+        evidence = DocumentEvidence(
+            evidence_id=self._next_id("doc"),
+            chunk_id=hit.chunk.chunk_id,
+            document=hit.chunk.document,
+            heading_path=hit.chunk.heading_path,
+            fault_code=hit.chunk.fault_code,
+            text=hit.chunk.text,
+            score=hit.score,
+        )
+        self.document_evidence.append(evidence)
+        return evidence
+
+    @property
+    def evidence_ids(self) -> set[str]:
+        return {
+            evidence.evidence_id
+            for evidence in [*self.database_evidence, *self.document_evidence]
+        }
