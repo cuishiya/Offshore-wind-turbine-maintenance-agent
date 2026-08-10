@@ -10,6 +10,7 @@ from wind_agent.schemas import KnowledgeChunk
 
 
 CLAUSE_RE = re.compile(r"第\s*(\d+\.\d+)\s*条")
+INDEX_VERSION = 2
 
 
 @dataclass(frozen=True)
@@ -43,7 +44,8 @@ class LocalVectorIndex:
         normalized_query = self._normalize(query_vector)[0]
         cosine = self.vectors @ normalized_query
         requested_clause = CLAUSE_RE.search(query)
-        ranked: list[SearchHit] = []
+        exact_clause_hits: list[SearchHit] = []
+        other_hits: list[SearchHit] = []
         for chunk, base_score in zip(self.chunks, cosine, strict=True):
             if document_filter != "all" and chunk.document_kind != document_filter:
                 continue
@@ -51,14 +53,21 @@ class LocalVectorIndex:
             if fault_code and chunk.fault_code == fault_code:
                 score += 0.35
             section_clause = CLAUSE_RE.search(chunk.section)
-            if (
+            is_exact_clause = bool(
                 requested_clause
                 and section_clause
                 and section_clause.group(1) == requested_clause.group(1)
-            ):
+            )
+            if is_exact_clause:
                 score += 0.20
-            ranked.append(SearchHit(chunk=chunk, score=score))
-        return sorted(ranked, key=lambda hit: (-hit.score, hit.chunk.chunk_id))[:top_k]
+            hit = SearchHit(chunk=chunk, score=score)
+            (exact_clause_hits if is_exact_clause else other_hits).append(hit)
+        sort_key = lambda hit: (-hit.score, hit.chunk.chunk_id)
+        ranked = [
+            *sorted(exact_clause_hits, key=sort_key),
+            *sorted(other_hits, key=sort_key),
+        ]
+        return ranked[:top_k]
 
     def save(self, directory: Path, *, model_name: str, source_hashes: dict[str, str]) -> None:
         directory.mkdir(parents=True, exist_ok=True)
@@ -75,7 +84,7 @@ class LocalVectorIndex:
             "model_name": model_name,
             "embedding_dim": int(self.vectors.shape[1]),
             "source_hashes": source_hashes,
-            "index_version": 1,
+            "index_version": INDEX_VERSION,
         }
         (directory / "manifest.json").write_text(
             json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"

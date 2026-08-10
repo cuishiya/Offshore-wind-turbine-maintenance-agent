@@ -17,13 +17,14 @@ def _chunk_id(document: str, heading_path: list[str]) -> str:
 def chunk_document(document: SourceDocument) -> list[KnowledgeChunk]:
     headings: dict[int, str] = {}
     active_path: list[str] = []
+    active_level: int | None = None
     body: list[str] = []
     chunks: list[KnowledgeChunk] = []
 
     def flush() -> None:
         nonlocal body
         text = "\n".join(body).strip()
-        if not active_path or not text:
+        if not active_path or active_level is None or active_level < 3 or not text:
             body = []
             return
         fault_match = next(
@@ -54,12 +55,13 @@ def chunk_document(document: SourceDocument) -> list[KnowledgeChunk]:
             continue
         level = len(match.group(1))
         title = match.group(2)
-        if level >= 3:
+        if active_level is not None and active_level >= 3:
             flush()
+        else:
+            body = []
         headings = {key: value for key, value in headings.items() if key < level}
         headings[level] = title
         active_path = [headings[key] for key in sorted(headings)]
-        if level < 3:
-            body = []
+        active_level = level
     flush()
     return chunks

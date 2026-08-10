@@ -16,6 +16,7 @@ def build_model(model_name: str, api_key: SecretStr):
         temperature=0,
         timeout=60,
         max_retries=0,
+        extra_body={"thinking": {"type": "disabled"}},
     )
 
 

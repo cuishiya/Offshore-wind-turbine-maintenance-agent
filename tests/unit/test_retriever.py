@@ -1,3 +1,5 @@
+import json
+
 import pytest
 
 from wind_agent.rag.loader import load_source_documents
@@ -68,6 +70,26 @@ def test_unchanged_sources_load_cached_index(tmp_path, related_files_dir):
     second.ensure_index()
 
     assert embedder.document_calls == 1
+
+
+def test_index_version_mismatch_rebuilds_cached_index(tmp_path, related_files_dir):
+    documents = load_source_documents(
+        related_files_dir / "故障处理手册.md",
+        related_files_dir / "海上风电机组检修作业与安全管理规程.md",
+    )
+    embedder = CountingEmbedder()
+    KnowledgeRetriever(documents, embedder, tmp_path).ensure_index()
+    manifest_path = tmp_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["index_version"] = 0
+    manifest_path.write_text(
+        json.dumps(manifest, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+    KnowledgeRetriever(documents, embedder, tmp_path).ensure_index()
+
+    assert embedder.document_calls == 2
 
 
 def test_24002_search_returns_manual_metadata(tmp_path, related_files_dir):

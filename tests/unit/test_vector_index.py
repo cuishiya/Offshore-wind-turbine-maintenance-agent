@@ -1,4 +1,5 @@
 import numpy as np
+import pytest
 
 from wind_agent.rag.index import LocalVectorIndex
 from wind_agent.schemas import KnowledgeChunk
@@ -82,6 +83,28 @@ def test_requested_clause_boosts_matching_section():
     )
 
     assert hits[0].chunk.chunk_id == "a"
+
+
+@pytest.mark.parametrize("clause", ["3.3", "7.3"])
+def test_explicit_clause_query_routes_exact_section_before_semantic_score(clause):
+    chunks = [
+        make_chunk("exact", "regulation", f"第 {clause} 条 目标条款", "直接证据"),
+        make_chunk("semantic", "regulation", "第 4.1 条 高相似条款", "语义近似证据"),
+    ]
+    index = LocalVectorIndex(
+        chunks,
+        np.asarray([[0.0, 1.0], [1.0, 0.0]], dtype=np.float32),
+    )
+
+    hits = index.search(
+        np.asarray([1.0, 0.0], dtype=np.float32),
+        query=f"请检索第 {clause} 条",
+        fault_code=None,
+        document_filter="regulation",
+        top_k=1,
+    )
+
+    assert [hit.chunk.chunk_id for hit in hits] == ["exact"]
 
 
 def test_requested_clause_does_not_boost_section_with_containing_number():

@@ -4,7 +4,7 @@ from typing import Protocol
 import numpy as np
 
 from wind_agent.rag.chunker import chunk_document
-from wind_agent.rag.index import LocalVectorIndex, SearchHit
+from wind_agent.rag.index import INDEX_VERSION, LocalVectorIndex, SearchHit
 from wind_agent.rag.loader import SourceDocument
 from wind_agent.schemas import SearchKnowledgeInput
 
@@ -39,6 +39,7 @@ class KnowledgeRetriever:
             if (
                 manifest["model_name"] == self.embedder.model_name
                 and manifest["source_hashes"] == self._source_hashes()
+                and manifest.get("index_version") == INDEX_VERSION
             ):
                 self.index = loaded
                 return

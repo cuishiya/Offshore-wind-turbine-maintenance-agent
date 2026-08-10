@@ -1,0 +1,38 @@
+[
+  {
+    "id": "example-1",
+    "question": "T01 的风机型号是什么？根据其最新一条告警记录，最近一次运行状态是什么？",
+    "must_match": ["OWT-5\\.0A", "RUNNING", "2026-07-17 04:10:00"],
+    "any_conclusion": [],
+    "required_tables": ["alarm_records"],
+    "required_documents": [],
+    "required_headings": []
+  },
+  {
+    "id": "example-2",
+    "question": "24006_SC_变流器低穿激活的触发条件和处理建议是什么？",
+    "must_match": ["电网电压.*跌落", "等待.*恢复|电网恢复", "不.*直接.*更换|不应.*更换"],
+    "any_conclusion": [],
+    "required_tables": [],
+    "required_documents": ["故障处理手册.md"],
+    "required_headings": ["24006_SC_变流器低穿激活"]
+  },
+  {
+    "id": "example-3",
+    "question": "T05 当前的急停故障是否已经得到符合规定的工单安排？",
+    "must_match": ["24005", "CRITICAL", "STOPPED", "EMERGENCY", "禁止.*远程.*复位"],
+    "any_conclusion": ["不合规", "没有.*符合", "不符合", "未达到.*合规"],
+    "required_tables": ["alarm_records", "maintenance_records"],
+    "required_documents": ["海上风电机组检修作业与安全管理规程.md"],
+    "required_headings": ["第 2.1 条", "第 4.1 条"]
+  },
+  {
+    "id": "example-4",
+    "question": "T08 的 24010 故障是否已经具备立即更换控制单板的条件？",
+    "must_match": ["DSP\\s*控制单板", "part_available|备件.*不可用|备件.*0", "现场.*无法确认|需要现场核实"],
+    "any_conclusion": ["不能.*立即更换", "不能认定.*具备"],
+    "required_tables": ["alarm_records", "maintenance_records"],
+    "required_documents": ["故障处理手册.md", "海上风电机组检修作业与安全管理规程.md"],
+    "required_headings": ["24010_SC_主变流器RAM自检失败", "第 5.1 条", "第 5.2 条", "第 7.1 条", "第 7.3 条"]
+  }
+]
