@@ -1,4 +1,5 @@
 from collections.abc import Callable
+from threading import Lock
 from typing import Any
 
 from wind_agent.schemas import DatabaseEvidence, DocumentEvidence, RunEvent
@@ -12,6 +13,7 @@ class EvidenceCollector:
         self.document_evidence: list[DocumentEvidence] = []
         self.on_event = on_event
         self._counter = 0
+        self._lock = Lock()
 
     def _next_id(self, prefix: str) -> str:
         self._counter += 1
@@ -28,28 +30,30 @@ class EvidenceCollector:
         filters: dict[str, Any],
         rows: list[dict[str, Any]],
     ) -> DatabaseEvidence:
-        evidence = DatabaseEvidence(
-            evidence_id=self._next_id("db"),
-            source_table=source_table,
-            operation=operation,
-            filters=filters,
-            rows=rows,
-        )
-        self.database_evidence.append(evidence)
-        return evidence
+        with self._lock:
+            evidence = DatabaseEvidence(
+                evidence_id=self._next_id("db"),
+                source_table=source_table,
+                operation=operation,
+                filters=filters,
+                rows=rows,
+            )
+            self.database_evidence.append(evidence)
+            return evidence
 
     def add_document(self, hit: Any) -> DocumentEvidence:
-        evidence = DocumentEvidence(
-            evidence_id=self._next_id("doc"),
-            chunk_id=hit.chunk.chunk_id,
-            document=hit.chunk.document,
-            heading_path=hit.chunk.heading_path,
-            fault_code=hit.chunk.fault_code,
-            text=hit.chunk.text,
-            score=hit.score,
-        )
-        self.document_evidence.append(evidence)
-        return evidence
+        with self._lock:
+            evidence = DocumentEvidence(
+                evidence_id=self._next_id("doc"),
+                chunk_id=hit.chunk.chunk_id,
+                document=hit.chunk.document,
+                heading_path=hit.chunk.heading_path,
+                fault_code=hit.chunk.fault_code,
+                text=hit.chunk.text,
+                score=hit.score,
+            )
+            self.document_evidence.append(evidence)
+            return evidence
 
     @property
     def evidence_ids(self) -> set[str]:
