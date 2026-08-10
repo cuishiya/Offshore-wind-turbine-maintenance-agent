@@ -11,6 +11,7 @@ from wind_agent.schemas import KnowledgeChunk
 
 CLAUSE_RE = re.compile(r"第\s*(\d+\.\d+)\s*条")
 INDEX_VERSION = 2
+MIN_SEMANTIC_SCORE = 0.45
 
 
 @dataclass(frozen=True)
@@ -42,6 +43,10 @@ class LocalVectorIndex:
         top_k: int,
     ) -> list[SearchHit]:
         normalized_query = self._normalize(query_vector)[0]
+        if normalized_query.shape[0] != self.vectors.shape[1]:
+            raise ValueError(
+                "query vector width does not match index embedding dimension"
+            )
         cosine = self.vectors @ normalized_query
         requested_clause = CLAUSE_RE.search(query)
         exact_clause_hits: list[SearchHit] = []
@@ -50,7 +55,8 @@ class LocalVectorIndex:
             if document_filter != "all" and chunk.document_kind != document_filter:
                 continue
             score = float(base_score)
-            if fault_code and chunk.fault_code == fault_code:
+            is_exact_fault = bool(fault_code and chunk.fault_code == fault_code)
+            if is_exact_fault:
                 score += 0.35
             section_clause = CLAUSE_RE.search(chunk.section)
             is_exact_clause = bool(
@@ -60,6 +66,12 @@ class LocalVectorIndex:
             )
             if is_exact_clause:
                 score += 0.20
+            if (
+                float(base_score) < MIN_SEMANTIC_SCORE
+                and not is_exact_fault
+                and not is_exact_clause
+            ):
+                continue
             hit = SearchHit(chunk=chunk, score=score)
             (exact_clause_hits if is_exact_clause else other_hits).append(hit)
         sort_key = lambda hit: (-hit.score, hit.chunk.chunk_id)
@@ -98,4 +110,11 @@ class LocalVectorIndex:
         ]
         vectors = np.load(directory / "vectors.npy", allow_pickle=False)
         manifest = json.loads((directory / "manifest.json").read_text(encoding="utf-8"))
+        if vectors.ndim != 2 or vectors.shape[1] == 0:
+            raise ValueError("loaded vectors must have a nonzero two-dimensional width")
+        embedding_dim = manifest.get("embedding_dim")
+        if not isinstance(embedding_dim, int) or embedding_dim <= 0:
+            raise ValueError("manifest embedding_dim must be a positive integer")
+        if embedding_dim != vectors.shape[1]:
+            raise ValueError("manifest embedding_dim does not match vector width")
         return cls(chunks, vectors), manifest

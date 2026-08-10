@@ -41,7 +41,7 @@ class EvidenceCollector:
             self.database_evidence.append(evidence)
             return evidence
 
-    def add_document(self, hit: Any) -> DocumentEvidence:
+    def add_document(self, hit: Any, query: str | None = None) -> DocumentEvidence:
         with self._lock:
             evidence = DocumentEvidence(
                 evidence_id=self._next_id("doc"),
@@ -51,6 +51,22 @@ class EvidenceCollector:
                 fault_code=hit.chunk.fault_code,
                 text=hit.chunk.text,
                 score=hit.score,
+                query=query,
+            )
+            self.document_evidence.append(evidence)
+            return evidence
+
+    def add_no_match_document(self, query: str) -> DocumentEvidence:
+        with self._lock:
+            evidence = DocumentEvidence(
+                evidence_id=self._next_id("doc"),
+                chunk_id="no-match",
+                document="知识库检索结果",
+                heading_path=[],
+                text="未找到达到相关性阈值的文档片段。",
+                score=0,
+                matched=False,
+                query=query,
             )
             self.document_evidence.append(evidence)
             return evidence

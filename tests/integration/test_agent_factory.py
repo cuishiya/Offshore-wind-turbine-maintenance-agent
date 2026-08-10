@@ -45,3 +45,12 @@ def test_system_prompt_routes_completed_eeprom_work_order_sources():
     assert "故障手册中的对应故障代码章节" in SYSTEM_PROMPT
     assert "规程第 6.1、6.3 和 6.4 条" in SYSTEM_PROMPT
     assert "每个来源分别调用 search_knowledge_base" in SYSTEM_PROMPT
+
+
+def test_system_prompt_requires_all_work_order_fields_rendered_in_answer():
+    assert "回答中逐项明确报告这六个工单字段" in SYSTEM_PROMPT
+    assert "字段为空也必须明确写出未填写或无法确认" in SYSTEM_PROMPT
+
+
+def test_system_prompt_keeps_structured_and_rendered_citations_aligned():
+    assert "citations 列表与答案正文使用相同的 Evidence ID" in SYSTEM_PROMPT

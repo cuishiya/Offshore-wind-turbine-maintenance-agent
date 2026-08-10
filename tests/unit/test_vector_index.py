@@ -1,3 +1,5 @@
+import json
+
 import numpy as np
 import pytest
 
@@ -141,3 +143,84 @@ def test_equal_scores_break_ties_by_chunk_id():
     )
 
     assert [hit.chunk.chunk_id for hit in hits] == ["a", "z"]
+
+
+def test_semantic_threshold_filters_irrelevant_but_keeps_exact_metadata_matches():
+    chunks = [
+        make_chunk("ordinary", "manual", "普通检查", "无关内容"),
+        make_chunk("fault", "manual", "24002 心跳", "故障章节", "24002"),
+        make_chunk("clause", "regulation", "第 7.3 条 备件规则", "精确条款"),
+    ]
+    index = LocalVectorIndex(
+        chunks,
+        np.asarray([[0.0, 1.0], [0.0, 1.0], [0.0, 1.0]], dtype=np.float32),
+    )
+    query_vector = np.asarray([1.0, 0.0], dtype=np.float32)
+
+    fault_hits = index.search(
+        query_vector,
+        query="24002 故障处理",
+        fault_code="24002",
+        document_filter="manual",
+        top_k=2,
+    )
+    clause_hits = index.search(
+        query_vector,
+        query="请检索第 7.3 条",
+        fault_code=None,
+        document_filter="regulation",
+        top_k=2,
+    )
+    irrelevant_hits = index.search(
+        query_vector,
+        query="巧克力蛋糕配方",
+        fault_code=None,
+        document_filter="manual",
+        top_k=2,
+    )
+
+    assert [hit.chunk.chunk_id for hit in fault_hits] == ["fault"]
+    assert [hit.chunk.chunk_id for hit in clause_hits] == ["clause"]
+    assert irrelevant_hits == []
+
+
+def test_load_rejects_manifest_embedding_dimension_mismatch(tmp_path):
+    chunks = [make_chunk("a", "manual", "故障", "内容")]
+    LocalVectorIndex(
+        chunks, np.asarray([[1.0, 0.0]], dtype=np.float32)
+    ).save(tmp_path, model_name="fake", source_hashes={"doc.md": "abc"})
+    manifest_path = tmp_path / "manifest.json"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["embedding_dim"] = 3
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    with pytest.raises(ValueError, match="embedding_dim"):
+        LocalVectorIndex.load(tmp_path)
+
+
+def test_load_rejects_zero_width_vectors(tmp_path):
+    chunks = [make_chunk("a", "manual", "故障", "内容")]
+    LocalVectorIndex(chunks, np.empty((1, 0), dtype=np.float32)).save(
+        tmp_path,
+        model_name="fake",
+        source_hashes={"doc.md": "abc"},
+    )
+
+    with pytest.raises(ValueError, match="nonzero"):
+        LocalVectorIndex.load(tmp_path)
+
+
+def test_search_rejects_query_vector_width_mismatch():
+    index = LocalVectorIndex(
+        [make_chunk("a", "manual", "故障", "内容")],
+        np.asarray([[1.0, 0.0]], dtype=np.float32),
+    )
+
+    with pytest.raises(ValueError, match="query vector width"):
+        index.search(
+            np.asarray([1.0, 0.0, 0.0], dtype=np.float32),
+            query="检查",
+            fault_code=None,
+            document_filter="all",
+            top_k=1,
+        )

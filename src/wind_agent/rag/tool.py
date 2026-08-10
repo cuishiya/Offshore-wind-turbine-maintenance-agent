@@ -12,10 +12,13 @@ def build_rag_tool(retriever: KnowledgeRetriever, collector: EvidenceCollector) 
 
     @tool("search_knowledge_base", args_schema=SearchKnowledgeInput)
     def search_knowledge_base(**kwargs: Any) -> str:
-        """Search the fault manual and safety regulation through local vector RAG."""
+        """Search local RAG; an empty search returns citable no-match evidence."""
         request = SearchKnowledgeInput(**kwargs)
         collector.emit("rag", "正在检索故障手册与安全规程")
-        evidence = [collector.add_document(hit) for hit in retriever.search(request)]
+        hits = retriever.search(request)
+        evidence = [collector.add_document(hit, request.query) for hit in hits]
+        if not evidence:
+            evidence = [collector.add_no_match_document(request.query)]
         return "[" + ",".join(item.model_dump_json() for item in evidence) + "]"
 
     return search_knowledge_base

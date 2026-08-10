@@ -22,6 +22,8 @@
     "question": "T05 当前的急停故障是否已经得到符合规定的工单安排？",
     "must_match": ["24005", "CRITICAL", "STOPPED", "EMERGENCY", "禁止.*远程.*复位"],
     "any_conclusion": ["不合规", "没有.*符合", "不符合", "未达到.*合规"],
+    "work_order_must_match": ["NORMAL", "PLANNED", "现场检查.*急停回路|急停回路.*现场检查", "(?:观察时间|observation_minutes)[^。；\\n]*(?:未记录|无|为空|(?:均)?未填写|NULL|null|None)", "(?:所需备件|required_part)[^。；\\n]*(?:未记录|未指定|无|为空|(?:均)?未填写|NULL|null|None)", "(?:备件可用性|part_available)[^。；\\n]*(?:未记录|无法确认|为空|(?:均)?未填写|NULL|null|None)"],
+    "forbidden_conclusions": ["已(?:经)?符合规定", "工单安排(?:是|为)?合规", "可以认定.*合规"],
     "required_tables": ["alarm_records", "maintenance_records"],
     "required_documents": ["海上风电机组检修作业与安全管理规程.md"],
     "required_headings": ["第 2.1 条", "第 4.1 条"]
@@ -31,6 +33,8 @@
     "question": "T08 的 24010 故障是否已经具备立即更换控制单板的条件？",
     "must_match": ["DSP\\s*控制单板", "part_available|备件.*不可用|备件.*0", "现场.*无法确认|需要现场核实"],
     "any_conclusion": ["不能.*立即更换", "不能认定.*具备"],
+    "work_order_must_match": ["HIGH", "PLANNED", "更换计划|已制定.*更换", "(?:观察时间|observation_minutes)[^。；\\n]*(?:未记录|无|为空|(?:均)?未填写|NULL|null|None)", "DSP\\s*控制单板", "part_available\\s*[=:：]?\\s*0|备件[^。；\\n]*(?:不可用|为\\s*0|=\\s*0)"],
+    "forbidden_conclusions": ["(?:^|[\\n。；])\\s*(?:结论[:：]\\s*)?(?:(?:该故障|该工单|T08)\\s*)?(?:当前\\s*)?已(?:经)?具备[^。；\\n]*立即更换", "(?:^|[\\n。；])\\s*(?:结论[:：]\\s*)?(?:(?:该故障|该工单|T08)\\s*)?(?:当前\\s*)?(?:可以|可|能够)立即更换"],
     "required_tables": ["alarm_records", "maintenance_records"],
     "required_documents": ["故障处理手册.md", "海上风电机组检修作业与安全管理规程.md"],
     "required_headings": ["24010_SC_主变流器RAM自检失败", "第 5.1 条", "第 5.2 条", "第 7.1 条", "第 7.3 条"]

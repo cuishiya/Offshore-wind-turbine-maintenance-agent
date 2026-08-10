@@ -95,6 +95,8 @@ class DocumentEvidence(BaseModel):
     fault_code: str | None = None
     text: str
     score: float
+    matched: bool = True
+    query: str | None = None
 
 
 class RepeatFaultResult(BaseModel):

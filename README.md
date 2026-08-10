@@ -28,7 +28,7 @@ conda activate offshore-wind-agent
 python --version
 ```
 
-环境创建后，将当前 Windows 用户级 DeepSeek 密钥安全迁移到 Conda 环境。以下命令不输出密钥值，也不要把变量值、终端历史或环境导出文件提交到仓库：
+环境创建后，将当前 Windows 用户级 legacy 变量 `DeepSeek_API_KEY`（混合大小写）安全迁移为项目使用的 canonical Conda 变量 `DEEPSEEK_API_KEY`（全大写）。Windows 环境变量查找通常不区分大小写，因此两种拼写在本机可能解析为同一变量；仍应在文档和跨平台配置中明确区分，项目统一使用 canonical 拼写。以下命令不输出密钥值，也不要把变量值、终端历史或环境导出文件提交到仓库：
 
 ```powershell
 $deepseekKey = [Environment]::GetEnvironmentVariable("DeepSeek_API_KEY", "User")
@@ -39,7 +39,7 @@ conda deactivate
 conda activate offshore-wind-agent
 ```
 
-如果已有密钥使用兼容名称 `DEEPSEEK_API_KEY`，请按实际用户级变量名读取，但不要在命令或文件中写入真实值。`conda env export` 可能包含通过 `conda env config vars set` 保存的变量；任何包含密钥的导出结果都不得提交。
+如果用户级变量已经采用 canonical 名称 `DEEPSEEK_API_KEY`，请按该实际名称读取；不要在命令或文件中写入真实值。`conda env export` 可能包含通过 `conda env config vars set` 保存的变量；任何包含密钥的导出结果都不得提交。
 
 激活环境后安装项目。此后每个项目命令都应先执行 `conda activate offshore-wind-agent`：
 

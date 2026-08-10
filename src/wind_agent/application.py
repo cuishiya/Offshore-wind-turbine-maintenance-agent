@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 
 from wind_agent.agent.events import EvidenceCollector
@@ -5,6 +6,10 @@ from wind_agent.agent.factory import build_agent
 from wind_agent.database.tools import build_database_tools
 from wind_agent.rag.tool import build_rag_tool
 from wind_agent.schemas import AgentAnswer, AgentDraft, RunEvent
+
+
+EVIDENCE_ID_RE = re.compile(r"(?<![\w-])(?:db|doc)-\d{3}(?![\w-])")
+EVIDENCE_VALIDATION_ERROR = "回答缺少一致且可验证的本轮证据引用"
 
 
 class AgentApplication:
@@ -33,20 +38,43 @@ class AgentApplication:
                 config={"recursion_limit": 13},
             )
             draft = AgentDraft.model_validate(result["structured_response"])
-            if collector.evidence_ids and not draft.citations:
-                raise ValueError("unknown evidence citation")
-            if not set(draft.citations).issubset(collector.evidence_ids):
-                raise ValueError("unknown evidence citation")
+            collector_ids = collector.evidence_ids
+            structured_citations = list(dict.fromkeys(draft.citations))
+            rendered_ids = list(dict.fromkeys(EVIDENCE_ID_RE.findall(draft.answer)))
+            if (
+                not collector_ids
+                or not structured_citations
+                or not set(structured_citations).issubset(collector_ids)
+                or not set(rendered_ids).issubset(collector_ids)
+            ):
+                raise ValueError("invalid evidence citation")
+            canonical_answer = draft.answer
+            rendered_id_set = set(rendered_ids)
+            missing_structured_ids = [
+                evidence_id
+                for evidence_id in structured_citations
+                if evidence_id not in rendered_id_set
+            ]
+            canonical_citations = [*rendered_ids, *missing_structured_ids]
+            if missing_structured_ids:
+                canonical_answer += (
+                    "\n\n证据引用：" + "、".join(missing_structured_ids)
+                )
+            answer_data = draft.model_dump()
+            answer_data.update(
+                answer=canonical_answer,
+                citations=canonical_citations,
+            )
             return AgentAnswer(
-                **draft.model_dump(),
+                **answer_data,
                 database_evidence=collector.database_evidence,
                 document_evidence=collector.document_evidence,
             )
         except ValueError as exc:
-            if str(exc) == "unknown evidence citation":
+            if str(exc) == "invalid evidence citation":
                 return AgentAnswer(
                     answer="当前无法生成可验证回答。",
-                    error="回答引用了本轮未取得的证据",
+                    error=EVIDENCE_VALIDATION_ERROR,
                     database_evidence=collector.database_evidence,
                     document_evidence=collector.document_evidence,
                 )

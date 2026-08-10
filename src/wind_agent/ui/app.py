@@ -1,6 +1,7 @@
 import streamlit as st
 
 from wind_agent.bootstrap import build_application
+from wind_agent.ui.evidence import document_evidence_title
 
 
 EXAMPLE_QUESTIONS = [
@@ -30,14 +31,20 @@ def render_evidence(answer):
                 else:
                     st.info("该查询条件下没有记录。")
     if answer.document_evidence:
-        with st.expander("RAG 文档来源", expanded=True):
+        has_source_chunks = any(
+            evidence.matched for evidence in answer.document_evidence
+        )
+        label = "RAG 文档来源" if has_source_chunks else "RAG 检索结果"
+        with st.expander(label, expanded=True):
             st.markdown('<div class="evidence-tide">文档航标</div>', unsafe_allow_html=True)
             for evidence in answer.document_evidence:
-                heading = " / ".join(evidence.heading_path)
-                st.markdown(
-                    f"**{evidence.evidence_id} · {evidence.document} · {heading}**"
-                )
-                st.write(evidence.text)
+                st.markdown(f"**{document_evidence_title(evidence)}**")
+                if not evidence.matched:
+                    if evidence.query:
+                        st.caption(f"检索词：{evidence.query}")
+                    st.info(evidence.text)
+                else:
+                    st.write(evidence.text)
 
 
 st.set_page_config(page_title="海上风电机组维检 Agent", page_icon="⚓", layout="wide")
