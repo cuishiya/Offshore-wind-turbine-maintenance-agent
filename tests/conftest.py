@@ -15,4 +15,4 @@ def related_files_dir(project_root: Path) -> Path:
 
 @pytest.fixture(scope="session")
 def database_path(related_files_dir: Path) -> Path:
-    return related_files_dir / "娴蜂笂椋庣數缁存.db"
+    return related_files_dir / "海上风电维检.db"
