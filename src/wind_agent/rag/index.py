@@ -50,7 +50,12 @@ class LocalVectorIndex:
             score = float(base_score)
             if fault_code and chunk.fault_code == fault_code:
                 score += 0.35
-            if requested_clause and requested_clause.group(1) in chunk.section:
+            section_clause = CLAUSE_RE.search(chunk.section)
+            if (
+                requested_clause
+                and section_clause
+                and section_clause.group(1) == requested_clause.group(1)
+            ):
                 score += 0.20
             ranked.append(SearchHit(chunk=chunk, score=score))
         return sorted(ranked, key=lambda hit: (-hit.score, hit.chunk.chunk_id))[:top_k]

@@ -84,6 +84,24 @@ def test_requested_clause_boosts_matching_section():
     assert hits[0].chunk.chunk_id == "a"
 
 
+def test_requested_clause_does_not_boost_section_with_containing_number():
+    chunks = [
+        make_chunk("wrong", "regulation", "第 14.1 条 其他情形", "其他规定"),
+        make_chunk("other", "regulation", "第 4.2 条 作业要求", "许可后作业"),
+    ]
+    index = LocalVectorIndex(chunks, np.asarray([[0.7, 0.7], [0.8, 0.6]], dtype=np.float32))
+
+    hits = index.search(
+        np.asarray([1.0, 0.0], dtype=np.float32),
+        query="请说明第 4.1 条",
+        fault_code=None,
+        document_filter="regulation",
+        top_k=2,
+    )
+
+    assert hits[0].chunk.chunk_id == "other"
+
+
 def test_equal_scores_break_ties_by_chunk_id():
     chunks = [
         make_chunk("z", "manual", "后", "内容"),
