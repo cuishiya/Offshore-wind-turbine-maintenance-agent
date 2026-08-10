@@ -6,14 +6,16 @@
 
 **Architecture:** Streamlit calls an application service that creates one evidence collector and one bounded LangChain `create_agent` run per question. DeepSeek V4 Flash selects custom database and RAG tools; SQLite remains structured and read-only, while the two Markdown knowledge documents are heading-chunked, embedded locally with BGE, and searched through a NumPy index.
 
-**Tech Stack:** Python 3.12, Streamlit, LangChain 1.x, `langchain-deepseek`, DeepSeek `deepseek-v4-flash`, Pydantic 2, SQLite, Sentence Transformers, `BAAI/bge-small-zh-v1.5`, NumPy, pytest.
+**Tech Stack:** Conda environment `offshore-wind-agent`, Python 3.12, Streamlit, LangChain 1.x, `langchain-deepseek`, DeepSeek `deepseek-v4-flash`, Pydantic 2, SQLite, Sentence Transformers, `BAAI/bge-small-zh-v1.5`, NumPy, pytest.
 
 ## Global Constraints
 
+- Create and use only the dedicated Conda environment `offshore-wind-agent`; run every install, test, model-download, and application command after activating it.
 - Use Python 3.12 and run on an ordinary CPU; do not require a GPU.
 - Use LangChain `create_agent` for one ReAct agent; do not add multiple agents or a custom LangGraph workflow.
 - Use `langchain-deepseek.ChatDeepSeek` with default model `deepseek-v4-flash`; allow `DEEPSEEK_MODEL` to override it.
-- Read the key from `DEEPSEEK_API_KEY`, with `DeepSeek_API_KEY` accepted as a compatibility alias; never put a real key in source, examples, logs, tests, or commits.
+- Store `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL=deepseek-v4-flash`, and `EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5` with `conda env config vars set` on `offshore-wind-agent`; never put a real key in `environment.yml`, source, examples, logs, tests, exports, or commits.
+- Do not commit a `conda env export` because Conda exports can include environment-level variables; maintain shareable dependencies in `environment.yml` and `pyproject.toml` only.
 - Use `BAAI/bge-small-zh-v1.5` locally; first use may download from Hugging Face and subsequent uses rely on its local cache.
 - Put only the two business Markdown documents into RAG. Never vectorize SQLite rows and never send complete documents or the complete database to DeepSeek.
 - Query SQLite only through controlled parameter objects and parameterized `SELECT` statements over a URI `mode=ro` connection.
@@ -30,9 +32,9 @@
 
 ```text
 .
+├── environment.yml                      # Dedicated Conda environment name, Python 3.12, and pip
 ├── pyproject.toml                       # Package metadata, runtime/dev dependencies, pytest configuration
 ├── .gitignore                           # Local secrets, caches, Python build outputs, generated vector index
-├── .env.example                         # Secret-free DeepSeek and path configuration example
 ├── README.md                            # Setup, indexing, run, test, architecture, limitations
 ├── src/wind_agent/
 │   ├── __init__.py
@@ -85,9 +87,9 @@
 ## Task 1: Project Foundation, Configuration, and Shared Contracts
 
 **Files:**
+- Create: `environment.yml`
 - Create: `pyproject.toml`
 - Create: `.gitignore`
-- Create: `.env.example`
 - Create: `src/wind_agent/__init__.py`
 - Create: `src/wind_agent/config.py`
 - Create: `src/wind_agent/schemas.py`
@@ -98,7 +100,18 @@
 - Consumes: Environment variables and repository-relative `Related_files/`.
 - Produces: `Settings`, `get_settings()`, `normalize_fault_code()`, all query/evidence/answer schemas used by every later task.
 
-- [ ] **Step 1: Write package metadata and secret-free project configuration**
+- [ ] **Step 1: Write the dedicated Conda definition, package metadata, and ignore rules**
+
+Create `environment.yml`; keep secrets and model variables out of this shareable file:
+
+```yaml
+name: offshore-wind-agent
+channels:
+  - conda-forge
+dependencies:
+  - python=3.12
+  - pip>=24
+```
 
 Create `pyproject.toml` with these exact dependency groups and pytest behavior:
 
@@ -118,7 +131,6 @@ dependencies = [
   "numpy>=2,<3",
   "pydantic>=2.10,<3",
   "pydantic-settings>=2.7,<3",
-  "python-dotenv>=1,<2",
   "sentence-transformers>=5,<6",
   "streamlit>=1.50,<2",
 ]
@@ -153,23 +165,21 @@ htmlcov/
 data/rag_index/
 ```
 
-Create `.env.example` without a value for the secret:
-
-```dotenv
-DEEPSEEK_API_KEY=
-DEEPSEEK_MODEL=deepseek-v4-flash
-EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
-```
-
-- [ ] **Step 2: Install the editable project dependencies**
+- [ ] **Step 2: Create and configure the dedicated Conda environment**
 
 Run:
 
 ```powershell
+conda env create -f environment.yml
+$deepseekKey = [Environment]::GetEnvironmentVariable("DeepSeek_API_KEY", "User")
+if ([string]::IsNullOrWhiteSpace($deepseekKey)) { throw "User-level DeepSeek_API_KEY is not configured" }
+conda env config vars set "DEEPSEEK_API_KEY=$deepseekKey" "DEEPSEEK_MODEL=deepseek-v4-flash" "EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5" -n offshore-wind-agent
+conda activate offshore-wind-agent
 python -m pip install -e ".[dev]"
+python -c "import os; assert os.environ.get('DEEPSEEK_API_KEY'); assert os.environ['DEEPSEEK_MODEL'] == 'deepseek-v4-flash'; assert os.environ['EMBEDDING_MODEL'] == 'BAAI/bge-small-zh-v1.5'; print('Conda environment configuration verified')"
 ```
 
-Expected: installation exits with code 0 and imports for `langchain`, `langchain_deepseek`, `sentence_transformers`, and `streamlit` succeed.
+Expected: Conda creates and activates `offshore-wind-agent`; the editable installation exits with code 0; the verification prints only `Conda environment configuration verified` and never prints the key.
 
 - [ ] **Step 3: Write failing configuration tests**
 
@@ -230,8 +240,6 @@ PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
-        env_file=".env",
-        env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
     )
@@ -421,7 +429,7 @@ Expected: 2 PASS.
 - [ ] **Step 7: Commit Task 1**
 
 ```powershell
-git add pyproject.toml .gitignore .env.example src/wind_agent tests/conftest.py tests/unit/test_config.py
+git add environment.yml pyproject.toml .gitignore src/wind_agent tests/conftest.py tests/unit/test_config.py
 git commit -m "chore: scaffold wind maintenance agent"
 ```
 
@@ -2311,21 +2319,25 @@ Create `README.md` with these concrete sections:
 
 1. Project capability and evidence boundaries.
 2. Architecture diagram showing Streamlit → Application → LangChain Agent → SQLite/RAG.
-3. Python 3.12 environment creation and `python -m pip install -e ".[dev]"`.
-4. Copy `.env.example` to `.env` and set `DEEPSEEK_API_KEY`; never document the real key.
-5. Explain first-run Hugging Face download and local `data/rag_index/` cache.
-6. Launch command: `streamlit run src/wind_agent/ui/app.py`.
-7. Offline command: `pytest`.
-8. Paid/live command: `pytest -m live_eval tests/evals/test_live_eval.py -v`.
-9. Implemented capabilities and the 11 evaluation cases.
-10. Known limits: supplied date range only, not real-time state, no field safety/责任调查 data, no arbitrary SQL, no production concurrency.
-11. AI-development note stating that Codex/Superpowers assisted analysis, design, implementation planning, tests, and code review while all business conclusions remain grounded in supplied sources.
+3. Create `offshore-wind-agent` with `conda env create -f environment.yml`, then activate it before every project command.
+4. Copy the existing user-level DeepSeek key into the Conda environment with `conda env config vars set` without showing or committing its value; configure `DEEPSEEK_MODEL` and `EMBEDDING_MODEL` in the same command and reactivate the environment.
+5. Install the project inside the activated environment with `python -m pip install -e ".[dev]"`.
+6. Warn that `conda env export` can include saved variables and must not be committed when it contains a key.
+7. Explain first-run Hugging Face download and local `data/rag_index/` cache.
+8. Launch command: `streamlit run src/wind_agent/ui/app.py`.
+9. Offline command: `pytest`.
+10. Paid/live command: `pytest -m live_eval tests/evals/test_live_eval.py -v`.
+11. Implemented capabilities and the 11 evaluation cases.
+12. Known limits: supplied date range only, not real-time state, no field safety/责任调查 data, no arbitrary SQL, no production concurrency.
+13. AI-development note stating that Codex/Superpowers assisted analysis, design, implementation planning, tests, and code review while all business conclusions remain grounded in supplied sources.
 
 - [ ] **Step 7: Run the complete final verification**
 
 Run:
 
 ```powershell
+if ($env:CONDA_DEFAULT_ENV -ne "offshore-wind-agent") { throw "Activate offshore-wind-agent before verification" }
+python -c "import os; assert os.environ.get('DEEPSEEK_API_KEY'); assert os.environ['DEEPSEEK_MODEL'] == 'deepseek-v4-flash'; assert os.environ['EMBEDDING_MODEL'] == 'BAAI/bge-small-zh-v1.5'; print('Conda environment configuration verified')"
 python -m compileall -q src tests
 pytest -v
 pytest -m live_eval tests/evals/test_live_eval.py -v
@@ -2335,6 +2347,7 @@ git status --short
 Expected:
 
 - Compilation exits 0.
+- The active environment and its three required configuration variables are verified without printing the key.
 - Offline tests all PASS.
 - 11 live evaluations PASS.
 - `git status --short` shows only the intended README/evaluation changes before commit.
@@ -2354,5 +2367,7 @@ Before claiming the project complete:
 2. Invoke `superpowers:requesting-code-review` and review the implementation against `docs/superpowers/specs/2026-08-10-offshore-wind-maintenance-agent-design.md` and this plan.
 3. Confirm no API key appears in `git diff`, tracked files, test output, or README.
 4. Confirm the generated RAG index and model caches are not tracked.
-5. Confirm every work-order response exposes all six required judgment fields and every latest-state response cites its latest alarm row.
-6. Invoke `superpowers:finishing-a-development-branch` to choose how the completed work should be integrated.
+5. Confirm `environment.yml` contains no variables or secret values and no key-bearing Conda export is tracked.
+6. Confirm all verification commands ran with `CONDA_DEFAULT_ENV=offshore-wind-agent`.
+7. Confirm every work-order response exposes all six required judgment fields and every latest-state response cites its latest alarm row.
+8. Invoke `superpowers:finishing-a-development-branch` to choose how the completed work should be integrated.

@@ -16,10 +16,11 @@
 ## 2. 已确认的技术选择
 
 - 语言：Python 3.12。
+- 运行环境：独立 Conda 环境 `offshore-wind-agent`；安装、测试、模型下载和运行均在该环境中完成。
 - Web UI：Streamlit。
 - Agent 框架：LangChain `create_agent`，单智能体 ReAct。
 - 推理和回答模型：DeepSeek `deepseek-v4-flash`。
-- 模型配置：默认模型可由 `DEEPSEEK_MODEL` 覆盖；密钥从环境变量读取，不写入仓库。兼容当前 Windows 环境中的 `DeepSeek_API_KEY`，同时接受规范大写名称 `DEEPSEEK_API_KEY`。
+- 模型配置：使用 `conda env config vars set` 将 `DEEPSEEK_API_KEY`、`DEEPSEEK_MODEL=deepseek-v4-flash` 和 `EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5` 保存到 `offshore-wind-agent` 环境；密钥不写入仓库。兼容当前 Windows 用户环境中的 `DeepSeek_API_KEY`，用于首次向 Conda 环境安全迁移。
 - 数据库：Python 标准库 `sqlite3`，URI 只读连接和参数化 SQL。
 - 文档 Embedding：`BAAI/bge-small-zh-v1.5`，普通 CPU 推理，首次从 Hugging Face 下载并使用本地模型缓存。
 - 向量索引：NumPy 归一化向量矩阵和 JSON 元数据，不引入 Chroma、Milvus 等独立向量数据库。
@@ -37,6 +38,7 @@
 - Streamlit 展示问题输入、执行状态、最终答案、数据库证据和 RAG 来源。
 - 对已知资料不足进行保守表达。
 - 提供可重复运行的单元、集成和真实模型评测。
+- 提供 `environment.yml` 创建唯一支持的默认 Conda 环境，并要求所有项目命令先激活该环境。
 
 ### 3.2 非目标
 
@@ -277,9 +279,9 @@ UI 目标是信息清楚和依据可检查，不追求复杂视觉效果。
 
 ```text
 .
+├── environment.yml
 ├── pyproject.toml
 ├── README.md
-├── .env.example
 ├── Related_files/
 ├── data/
 │   └── rag_index/                 # 运行时生成，不提交向量文件
@@ -319,6 +321,8 @@ UI 目标是信息清楚和依据可检查，不追求复杂视觉效果。
 ```
 
 测试辅助代码和评测数据不得放入 `src/wind_agent/`，避免 Agent、数据库工具或 RAG 工具因测试逻辑而臃肿。
+
+`environment.yml` 只记录环境名、Python 3.12 和 pip，不记录任何密钥。项目依赖继续由 `pyproject.toml` 维护，避免重复依赖清单。创建环境后，通过 Conda 环境变量配置 API 密钥、DeepSeek 模型名和 Embedding 模型名；配置变量后重新激活环境使其生效。不得把包含密钥的 `conda env export` 输出提交到仓库。
 
 ## 12. 测试策略
 
@@ -361,20 +365,21 @@ UI 目标是信息清楚和依据可检查，不追求复杂视觉效果。
 项目满足以下条件时可进入完成验收：
 
 1. Streamlit 页面可以完成提问并展示回答、数据库证据和 RAG 来源。
-2. Agent 使用 LangChain 单智能体 ReAct，并接入 `deepseek-v4-flash`。
-3. 数据库查询仅通过受控结构化工具和参数化只读 SQL。
-4. 文档使用 `bge-small-zh-v1.5` 和轻量本地向量索引完成 RAG。
-5. 生成阶段不向模型发送完整数据库或完整文档。
-6. 最新状态、工单判断、重复故障和证据不足符合题目边界。
-7. 默认离线测试通过。
-8. 11 个真实模型评测案例的关键事实、结论和引用通过验收；答案不要求逐字一致。
-9. README 说明安装、模型下载、环境变量、启动、测试、设计取舍和已知限制。
+2. 项目在独立 `offshore-wind-agent` Conda 环境中安装、测试和运行，所需模型配置来自该环境。
+3. Agent 使用 LangChain 单智能体 ReAct，并接入 `deepseek-v4-flash`。
+4. 数据库查询仅通过受控结构化工具和参数化只读 SQL。
+5. 文档使用 `bge-small-zh-v1.5` 和轻量本地向量索引完成 RAG。
+6. 生成阶段不向模型发送完整数据库或完整文档。
+7. 最新状态、工单判断、重复故障和证据不足符合题目边界。
+8. 默认离线测试通过。
+9. 11 个真实模型评测案例的关键事实、结论和引用通过验收；答案不要求逐字一致。
+10. README 说明 Conda 环境创建、环境级模型配置、模型下载、启动、测试、设计取舍和已知限制。
 
 ## 14. 开发阶段
 
 开发按依赖顺序推进，不设置严格时间切片：
 
-1. 建立项目结构、配置和公共数据模型。
+1. 建立并激活独立 Conda 环境，再创建项目结构、环境级配置和公共数据模型。
 2. 以测试驱动方式完成只读数据库 Repository 和结构化工具。
 3. 以测试驱动方式完成 Markdown 切分、Embedding、索引和检索。
 4. 接入 LangChain Agent、DeepSeek 和运行上下文。
