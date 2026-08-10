@@ -18,6 +18,22 @@ def test_exactly_24_hours_is_inclusive():
     assert result.is_repeat is True
 
 
+def test_events_spanning_more_than_24_hours_are_not_combined():
+    rows = [
+        {"alarm_id": 1, "occurred_at": "2026-07-18 08:00:00"},
+        {"alarm_id": 2, "occurred_at": "2026-07-18 12:00:00"},
+        {"alarm_id": 3, "occurred_at": "2026-07-19 12:01:00"},
+        {"alarm_id": 4, "occurred_at": "2026-07-19 16:00:00"},
+    ]
+
+    result = find_max_24h_window(rows)
+
+    assert result.total_count == 4
+    assert result.max_window_count == 2
+    assert result.is_repeat is False
+    assert [row["alarm_id"] for row in result.records] == [1, 2]
+
+
 def test_t03_has_four_events_and_is_repeat(database_path):
     result = analyze_repeat_fault(
         SQLiteRepository(database_path),
