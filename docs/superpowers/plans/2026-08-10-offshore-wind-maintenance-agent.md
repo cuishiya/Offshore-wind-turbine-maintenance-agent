@@ -6,12 +6,13 @@
 
 **Architecture:** Streamlit calls an application service that creates one evidence collector and one bounded LangChain `create_agent` run per question. DeepSeek V4 Flash selects custom database and RAG tools; SQLite remains structured and read-only, while the two Markdown knowledge documents are heading-chunked, embedded locally with BGE, and searched through a NumPy index.
 
-**Tech Stack:** Conda environment `offshore-wind-agent`, Python 3.12, Streamlit, LangChain 1.x, `langchain-deepseek`, DeepSeek `deepseek-v4-flash`, Pydantic 2, SQLite, Sentence Transformers, `BAAI/bge-small-zh-v1.5`, NumPy, pytest.
+**Tech Stack:** Conda environment `offshore-wind-agent`, Python 3.11.15, Streamlit, LangChain 1.x, `langchain-deepseek`, DeepSeek `deepseek-v4-flash`, Pydantic 2, SQLite, Sentence Transformers, `BAAI/bge-small-zh-v1.5`, NumPy, pytest.
 
 ## Global Constraints
 
 - Create and use only the dedicated Conda environment `offshore-wind-agent`; run every install, test, model-download, and application command after activating it.
-- Use Python 3.12 and run on an ordinary CPU; do not require a GPU.
+- Use Python 3.11.15 and run on an ordinary CPU; do not require a GPU.
+- Conda manages only Python and pip; install LangChain, Sentence Transformers, Streamlit, and all other Python packages with pip inside this environment.
 - Use LangChain `create_agent` for one ReAct agent; do not add multiple agents or a custom LangGraph workflow.
 - Use `langchain-deepseek.ChatDeepSeek` with default model `deepseek-v4-flash`; allow `DEEPSEEK_MODEL` to override it.
 - Store `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL=deepseek-v4-flash`, and `EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5` with `conda env config vars set` on `offshore-wind-agent`; never put a real key in `environment.yml`, source, examples, logs, tests, exports, or commits.
@@ -32,7 +33,7 @@
 
 ```text
 .
-├── environment.yml                      # Dedicated Conda environment name, Python 3.12, and pip
+├── environment.yml                      # Dedicated Conda environment name, Python 3.11.15, and pip
 ├── pyproject.toml                       # Package metadata, runtime/dev dependencies, pytest configuration
 ├── .gitignore                           # Local secrets, caches, Python build outputs, generated vector index
 ├── README.md                            # Setup, indexing, run, test, architecture, limitations
@@ -109,7 +110,7 @@ name: offshore-wind-agent
 channels:
   - conda-forge
 dependencies:
-  - python=3.12
+  - python=3.11.15
   - pip>=24
 ```
 
@@ -124,7 +125,7 @@ build-backend = "setuptools.build_meta"
 name = "offshore-wind-maintenance-agent"
 version = "0.1.0"
 description = "Evidence-grounded offshore wind maintenance Agent"
-requires-python = ">=3.12,<3.13"
+requires-python = ">=3.11,<3.12"
 dependencies = [
   "langchain>=1.3,<2",
   "langchain-deepseek>=1.1,<2",

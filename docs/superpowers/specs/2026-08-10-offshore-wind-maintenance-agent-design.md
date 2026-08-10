@@ -15,7 +15,7 @@
 
 ## 2. 已确认的技术选择
 
-- 语言：Python 3.12。
+- 语言：Python 3.11.15。
 - 运行环境：独立 Conda 环境 `offshore-wind-agent`；安装、测试、模型下载和运行均在该环境中完成。
 - Web UI：Streamlit。
 - Agent 框架：LangChain `create_agent`，单智能体 ReAct。
@@ -322,7 +322,7 @@ UI 目标是信息清楚和依据可检查，不追求复杂视觉效果。
 
 测试辅助代码和评测数据不得放入 `src/wind_agent/`，避免 Agent、数据库工具或 RAG 工具因测试逻辑而臃肿。
 
-`environment.yml` 只记录环境名、Python 3.12 和 pip，不记录任何密钥。项目依赖继续由 `pyproject.toml` 维护，避免重复依赖清单。创建环境后，通过 Conda 环境变量配置 API 密钥、DeepSeek 模型名和 Embedding 模型名；配置变量后重新激活环境使其生效。不得把包含密钥的 `conda env export` 输出提交到仓库。
+`environment.yml` 只记录环境名、Python 3.11.15 和 pip，不记录任何密钥。Conda 只负责 Python 与 pip；LangChain、Sentence Transformers、Streamlit 及其他 Python 包统一由该环境内的 pip 按 `pyproject.toml` 安装，避免重复依赖清单。创建环境后，通过 Conda 环境变量配置 API 密钥、DeepSeek 模型名和 Embedding 模型名；配置变量后重新激活环境使其生效。不得把包含密钥的 `conda env export` 输出提交到仓库。
 
 ## 12. 测试策略
 
