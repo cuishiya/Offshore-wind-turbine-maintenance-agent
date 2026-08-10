@@ -21,10 +21,10 @@ class Settings(BaseSettings):
     embedding_model: str = "BAAI/bge-small-zh-v1.5"
     project_root: Path = PROJECT_ROOT
     related_files_dir: Path = PROJECT_ROOT / "Related_files"
-    database_path: Path = PROJECT_ROOT / "Related_files" / "娴蜂笂椋庣數缁存.db"
-    manual_path: Path = PROJECT_ROOT / "Related_files" / "鏁呴殰澶勭悊鎵嬪唽.md"
+    database_path: Path = PROJECT_ROOT / "Related_files" / "海上风电维检.db"
+    manual_path: Path = PROJECT_ROOT / "Related_files" / "故障处理手册.md"
     regulation_path: Path = (
-        PROJECT_ROOT / "Related_files" / "娴蜂笂椋庣數鏈虹粍妫€淇綔涓氫笌瀹夊叏绠＄悊瑙勭▼.md"
+        PROJECT_ROOT / "Related_files" / "海上风电机组检修作业与安全管理规程.md"
     )
     rag_index_dir: Path = PROJECT_ROOT / "data" / "rag_index"
 

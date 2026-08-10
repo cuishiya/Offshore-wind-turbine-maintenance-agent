@@ -18,8 +18,11 @@ def test_default_paths_point_to_supplied_materials(monkeypatch):
 
     settings = Settings(_env_file=None)
 
-    assert settings.database_path.name == "娴蜂笂椋庣數缁存.db"
-    assert settings.manual_path.name == "鏁呴殰澶勭悊鎵嬪唽.md"
-    assert settings.regulation_path.name == "娴蜂笂椋庣數鏈虹粍妫€淇綔涓氫笌瀹夊叏绠＄悊瑙勭▼.md"
+    assert settings.database_path.name == "海上风电维检.db"
+    assert settings.manual_path.name == "故障处理手册.md"
+    assert settings.regulation_path.name == "海上风电机组检修作业与安全管理规程.md"
+    assert settings.database_path.exists()
+    assert settings.manual_path.exists()
+    assert settings.regulation_path.exists()
     assert settings.related_files_dir == settings.project_root / "Related_files"
     assert isinstance(settings.rag_index_dir, Path)
