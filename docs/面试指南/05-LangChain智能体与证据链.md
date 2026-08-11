@@ -18,13 +18,13 @@
 
 [`AgentApplication`](../../src/wind_agent/application.py) 每次 `ask` 都新建收集器，再装配四个数据库工具和一个 RAG 工具：
 
-| 工具 | 适合的问题 | 返回的事实 |
-| --- | --- | --- |
-| `query_alarm_records` | 某机、故障码、时间段或状态的告警清单 | 多条告警行 |
-| `get_latest_alarm` | “最近一条告警是什么” | 按仓储规则取得的单条最新记录 |
-| `query_maintenance_records` | 工单状态、优先级、备件与处置记录 | 工单行；无结果也是证据 |
-| `analyze_repeat_fault` | 封闭时段内是否连续 24 小时重复 | 计数、最大窗口和记录 |
-| `search_knowledge_base` | 手册故障建议、规程与安全条款 | 可引用文档块，或零命中负证据 |
+| 工具 | 类型 | 适合的问题 | 返回的事实 |
+| --- | --- | --- | --- |
+| `query_alarm_records` | **基础查询** | 按机组、故障码、时间等条件查询普通告警列表 | 多条告警行 |
+| `get_latest_alarm` | **特殊查询** | 固定执行“倒序排列 + 只取一条”，避免大模型自己理解“最新” | 按仓储规则取得的单条最新记录 |
+| `query_maintenance_records` | **基础查询** | 查询工单，并固定返回判断所需的六个字段 | 工单行；无结果也是证据 |
+| `analyze_repeat_fault` | **特殊查询** | 查询告警后，再执行连续 24 小时滑动窗口计算 | 计数、最大窗口和记录 |
+| `search_knowledge_base` | **知识库检索** | 手册故障建议、规程与安全条款 | 可引用文档块，或零命中负证据 |
 
 前四项由[`数据库工具`](../../src/wind_agent/database/tools.py)暴露，最后一项见[`RAG 工具`](../../src/wind_agent/rag/tool.py)。选择原则很简单：记录中的数值、状态和排序走数据库；“应该怎样做”的文本规则走 RAG；两类都出现时连续调用两类工具。最新告警必须报告具体 `alarm_id`、`occurred_at`，并表述为“最新一条告警记录对应的状态”，不能误称实时状态。[提示词](../../src/wind_agent/agent/prompt.py)
 
