@@ -27,13 +27,17 @@
 
 索引建立发生在应用装配期的 `ensure_index()`，而查询嵌入、筛选和证据登记发生在工具实际被调用时；因此“已构造检索器”不等同于“每个问题都重算所有文档向量”。[启动装配](../../src/wind_agent/bootstrap.py)与[检索器实现](../../src/wind_agent/rag/retriever.py)分别给出这两个生命周期位置。
 
-## 3. Markdown Loader 与稳定哈希
+## 3. 常规 RAG 组件
+
+下面四个组件构成正常检索流程：文档加载、标题切分、向量化和本地索引。
+
+### 3.1 Markdown Loader 与稳定哈希
 
 `load_source_documents()` 固定接收手册和规程路径，分别标为 `manual`、`regulation`。私有 `_load()` 用 `Path.read_text(encoding="utf-8")` 读取全文，并对**UTF-8 编码后的内容**计算 SHA-256；文件名、路径、类型、原文和十六进制哈希共同组成 `SourceDocument`。[实现](../../src/wind_agent/rag/loader.py)和[UTF-8/哈希单测](../../tests/unit/test_chunker.py)直接覆盖这一行为。
 
-这不是把原文复制进别处，也不是用文件修改时间猜测版本。检索器稍后比较每个文档名对应的内容哈希；正文变化即使路径不变，也会使缓存失配并重建索引（见[第 8 节](#8-索引缓存版本和维度校验)）。资料内容本身仍以[手册](../../Related_files/故障处理手册.md)和[规程](../../Related_files/海上风电机组检修作业与安全管理规程.md)为准。
+这不是把原文复制进别处，也不是用文件修改时间猜测版本。检索器稍后比较每个文档名对应的内容哈希；正文变化即使路径不变，也会使缓存失配并重建索引（见[特殊处理 4.4](#44-索引缓存失效或损坏)）。资料内容本身仍以[手册](../../Related_files/故障处理手册.md)和[规程](../../Related_files/海上风电机组检修作业与安全管理规程.md)为准。
 
-## 4. 标题感知切分和章末条款缺失问题
+### 3.2 Markdown 标题感知切分
 
 切分器逐行识别 ATX 标题，维护按层级排序的 `heading_path`。遇到新标题时，先把当前活动块写出，再清除不再属于新标题祖先的层级；正文行累积到当前块。只有当前标题层级为 H3 或更深、路径存在且正文非空时才产生 `KnowledgeChunk`。块 ID 由“文档名 + 完整标题路径”做 SHA-1 后截取 16 位，因此同一文档重复切分的 ID 稳定。[实现](../../src/wind_agent/rag/chunker.py)、[稳定 ID 测试](../../tests/unit/test_chunker.py)。
 
@@ -49,19 +53,17 @@ for line in document:
 flush()                              # EOF 也必须写出最后一块
 ```
 
-曾经容易出现的“章末 H3 条款丢失”不是条款文本问题，而是流式解析的边界问题：若只在遇到下一个同级/子级标题时落盘，某章最后一个 H3 后紧接 H2 或文件结束时，缓冲区就可能未被输出。当前边界是：任意新标题到来前均处理活动 H3+ 块，循环结束后再 `flush()`；这也会保留 H3 下的 H4 小节。现有测试逐项核对规程各章最后的 1.3、2.4、3.3、4.2、5.3、6.5、7.3 条款未丢失，并核对 24002 子节带有正确故障码和标题路径。[切分测试](../../tests/unit/test_chunker.py)；这些是测试覆盖，不等于对所有任意 Markdown 方言的声明。
-
-每个块保留 `document`、`document_kind`、完整 `heading_path`、末级 `section`、可选 `fault_code` 与正文；因此检索器既可展示上下文路径，也可在第 7 节按末级条款做精确路由。[KnowledgeChunk 定义](../../src/wind_agent/schemas.py)、[构块实现](../../src/wind_agent/rag/chunker.py)。标题本身不是单独空块：只有在该叶标题下积累到非空正文时才写出，避免把导航标题当作可回答的证据。
+每个块保留 `document`、`document_kind`、完整 `heading_path`、末级 `section`、可选 `fault_code` 与正文；因此检索器既可展示上下文路径，也可在第 4.3 节按末级条款做精确路由。[KnowledgeChunk 定义](../../src/wind_agent/schemas.py)、[构块实现](../../src/wind_agent/rag/chunker.py)。标题本身不是单独空块：只有在该叶标题下积累到非空正文时才写出，避免把导航标题当作可回答的证据。
 
 `fault_code` 不是由模型抽取：正则只从标题路径中识别 `12345_SC_` 的五位前缀，供后续精确加分。[chunker.py](../../src/wind_agent/rag/chunker.py)。例如 24002 的“故障处理注意事项”在原资料中确有该标题和安全条件，可在[手册对应段落](../../Related_files/故障处理手册.md#故障处理注意事项)核对。
 
-## 5. BGE Embedding 与 CPU 本地缓存
+### 3.3 BGE Embedding 与 CPU 本地缓存
 
-默认模型是 `BAAI/bge-small-zh-v1.5`，配置默认值见[config.py](../../src/wind_agent/config.py)。`BgeEmbedder` 第一次调用 `SentenceTransformer` 时明确指定 `device="cpu"` 和 `local_files_only=True`，优先复用已经存在的本地模型缓存；若该尝试抛出 `OSError`，才以同一 CPU 设备再次构造模型，让库按自身默认行为下载/加载。因此准确表述是“本地优先、缓存缺失时回退”，而不是“永不联网”。[实现](../../src/wind_agent/rag/embedder.py)、[本地优先测试](../../tests/unit/test_embedder.py)和[回退测试](../../tests/unit/test_embedder.py)。
+默认模型是 `BAAI/bge-small-zh-v1.5`，并固定在 CPU 上运行；配置默认值见[config.py](../../src/wind_agent/config.py)，加载实现见[embedder.py](../../src/wind_agent/rag/embedder.py)。
 
 文档编码输入不是仅正文：检索器把完整标题路径与正文按换行拼接，交给 `embed_documents()`；查询则用 `embed_query()`。两个方法都请求 `normalize_embeddings=True`、`convert_to_numpy=True`、关闭进度条，并转成 `float32`。[检索器实现](../../src/wind_agent/rag/retriever.py)、[嵌入实现](../../src/wind_agent/rag/embedder.py)。标题带来的上下文有助于区分同名的“注意事项”或“处理要求”，但这只是当前输入构造策略，不应夸大为保证理解业务含义。
 
-## 6. NumPy 轻量向量索引
+### 3.4 NumPy 轻量向量索引
 
 项目没有接入 Chroma 或 FAISS。`LocalVectorIndex` 用 NumPy 保存二维 `float32` 矩阵，向量保存为 `vectors.npy`，块保存为 `chunks.json`，清单保存为 `manifest.json`。[存储与加载实现](../../src/wind_agent/rag/index.py)。在当前两份题目资料的规模下，这种实现让持久化格式、排序和加分规则都直接可读；它不意味着已做大规模索引、并发或性能压测。
 
@@ -73,7 +75,19 @@ flush()                              # EOF 也必须写出最后一块
 
 因此代码可用 `self.vectors @ normalized_query` 得到余弦相似度；若去掉任一侧归一化，点积便不再等同余弦。
 
-## 7. 相似度阈值、故障代码和条款精确路由
+## 4. RAG 中需要特殊处理的情况
+
+正常向量检索之外，下面五种情况需要额外规则，不能只按相似度从高到低返回结果。
+
+### 4.1 章末条款可能丢失
+
+如果切分器只在遇到下一个同级标题时保存文本，某章最后一个 H3 条款后直接出现 H2 或文件结束时，最后一个条款可能没有被写入索引。当前处理方式是：遇到**任意新标题之前**先保存活动的 H3+ 块，并在文件读取结束后再执行一次 `flush()`。测试核对了规程各章最后的 1.3、2.4、3.3、4.2、5.3、6.5、7.3 条款没有丢失。[切分实现](../../src/wind_agent/rag/chunker.py)、[切分测试](../../tests/unit/test_chunker.py)
+
+### 4.2 本地没有 Embedding 模型缓存
+
+`BgeEmbedder` 首先使用 `local_files_only=True` 尝试读取本地缓存。如果抛出 `OSError`，再允许 Sentence Transformers 按默认方式下载并加载模型；两次都固定使用 CPU。因此首次运行可能联网，后续运行优先复用缓存。[实现](../../src/wind_agent/rag/embedder.py)、[本地优先与回退测试](../../tests/unit/test_embedder.py)
+
+### 4.3 普通语义、故障码和精确条款需要不同路由
 
 普通语义召回的当前门槛是 `MIN_SEMANTIC_SCORE = 0.45`；这是针对当前 BGE 选择和题目资料的经验校准值，不是通用余弦阈值。更换 embedding 模型、资料或任务语言后应重新校准，而不能沿用该数。[常量与筛选实现](../../src/wind_agent/rag/index.py)。
 
@@ -89,7 +103,7 @@ flush()                              # EOF 也必须写出最后一块
 
 条款识别采用“第 + 数字.数字 + 条”的正则并比较提取出的完整编号，不是字符串包含判断；因此请求第 4.1 条不会把第 14.1 条当作精确命中。该反例由[向量索引测试](../../tests/unit/test_vector_index.py)覆盖，解析与比较逻辑见[index.py](../../src/wind_agent/rag/index.py)。故障码路由同样是已规范化的 metadata 相等，而不是仅凭查询文本恰好含有五位数字；输入规范化由[SearchKnowledgeInput](../../src/wind_agent/schemas.py)定义。
 
-## 8. 索引缓存、版本和维度校验
+### 4.4 索引缓存失效或损坏
 
 清单实际字段为 `model_name`、`embedding_dim`、`source_hashes` 和 `index_version`；当前 `INDEX_VERSION = 2`。[写入实现与常量](../../src/wind_agent/rag/index.py)。`ensure_index()` 只有在缓存可加载、模型名相同、来源哈希字典相同且 `index_version` 等于当前常量时才复用；缺失文件、键缺失或 `ValueError` 均会落入重建路径。[缓存决策实现](../../src/wind_agent/rag/retriever.py)。
 
@@ -97,13 +111,13 @@ flush()                              # EOF 也必须写出最后一块
 
 这里的“版本”是索引格式/构建语义版本，而非模型权重版本号。改动切分、元数据或持久化约定时，维护者需要相应提升 `INDEX_VERSION`，使旧目录走重建；当前代码只比较清单中的整数与常量本身。[retriever.py](../../src/wind_agent/rag/retriever.py)、[index.py](../../src/wind_agent/rag/index.py)。同样，`model_name` 是缓存复用条件，不是对模型文件内容做额外校验；这是源码可见的边界。
 
-## 9. 零召回与结构化负证据
+### 4.5 零召回也要形成证据
 
 RAG 工具将每个 `SearchHit` 交给证据收集器；若搜索结果为空，不返回空字符串或静默失败，而登记一个 `add_no_match_document(query)` 的结果，再将证据序列化为 JSON 数组。[工具实现](../../src/wind_agent/rag/tool.py)。`DocumentEvidence` 有 `matched: bool = True` 和可选 `query` 字段，故负证据可以明确表达“本次检索没有匹配资料”。[Schema](../../src/wind_agent/schemas.py)。
 
 现有 RAG 工具测试断言零召回时有一个结果，且 `matched=False`、`chunk_id="no-match"`、`document="知识库检索结果"`、`score=0`，并且该证据确实进入收集器。[零召回测试](../../tests/unit/test_rag_tool.py)。这避免应用层把“未找到资料”误当成“工具没有被调用”；它不能证明资料事实不存在，只能证明当前索引与当前请求没有产生命中。
 
-## 10. 一次检索的完整调用链
+## 5. 一次检索的完整调用链
 
 一次纯文档查询可用下列伪代码概括；参数边界来自 `SearchKnowledgeInput`：`query` 长度 2–500，`top_k` 默认 4、范围 1–6，`fault_code` 会规范为五位前缀。[输入 Schema](../../src/wind_agent/schemas.py)。
 
@@ -122,7 +136,7 @@ Agent → search_knowledge_base(query, filter, fault_code, top_k)
 
 `top_k` 只是最终截取上限，不会绕过前面的文档过滤、阈值与精确路由；调用者即使请求上限 6，也只能得到通过这些规则的块。[SearchKnowledgeInput](../../src/wind_agent/schemas.py)、[index 搜索实现](../../src/wind_agent/rag/index.py)。当需要同时判断工单事实和规程时，Agent 应分别调用数据库工具与本工具，并以两类本轮证据支持复合结论；不应把文档检索当作数据库查询的后备猜测。[第 02 章典型调用链](./02-系统架构与完整调用链.md#5-四类典型问题调用链)。
 
-## 11. 测试、面试表达与追问
+## 6. 测试、面试表达与追问
 
 本章所述实现由五组离线单测分别覆盖：加载/切块及章末条款、索引排序与校验、缓存复用/版本重建及业务主题检索、BGE 本地优先与 `OSError` 回退、以及零召回负证据。[test_chunker.py](../../tests/unit/test_chunker.py)、[test_vector_index.py](../../tests/unit/test_vector_index.py)、[test_retriever.py](../../tests/unit/test_retriever.py)、[test_embedder.py](../../tests/unit/test_embedder.py)、[test_rag_tool.py](../../tests/unit/test_rag_tool.py)。它们使用替身 embedding 或 monkeypatch，不代表已对真实模型的所有召回质量做验收。
 
