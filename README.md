@@ -96,10 +96,16 @@ docker compose logs -f app
 
 首次提问会下载 `BAAI/bge-small-zh-v1.5` 并创建 RAG 索引，耗时取决于服务器网络；Web 健康检查不会触发这一步。模型缓存和索引分别保存在 Docker named volume 中，容器重建后仍会保留。
 
-当 `docker compose ps` 显示服务为 `healthy` 后，访问 `http://服务器IP:8501`。也可在服务器本机检查健康端点：
+当 `docker compose ps` 显示服务为 `healthy` 后，使用 Compose 返回的实际宿主机端口访问服务并在服务器本机检查健康端点：
 
 ```bash
-curl -fsS http://127.0.0.1:8501/_stcore/health
+APP_ENDPOINT="$(docker compose port app 8501)" || exit 1
+APP_PORT="${APP_ENDPOINT##*:}"
+case "$APP_PORT" in
+  ''|*[!0-9]*) echo "无法从 Compose 端口映射获取 APP_PORT: $APP_ENDPOINT" >&2; exit 1 ;;
+esac
+printf '访问地址：http://服务器IP:%s\n' "$APP_PORT"
+curl -fsS "http://127.0.0.1:${APP_PORT}/_stcore/health"
 ```
 
 ### Ubuntu 服务器部署与升级
