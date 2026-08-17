@@ -68,6 +68,30 @@ streamlit run src/wind_agent/ui/app.py
 
 ```powershell
 conda activate offshore-wind-agent
+## Docker deployment
+
+Docker Engine and Docker Compose v2 are required. Copy `.env.example` to `.env`, set `DEEPSEEK_API_KEY`, and optionally change `APP_PORT` (default `8501`).
+
+```powershell
+Copy-Item .env.example .env
+notepad .env
+```
+
+```bash
+cp .env.example .env
+chmod 600 .env
+nano .env
+docker compose config
+docker compose up -d --build
+docker compose ps
+docker compose logs -f app
+curl -fsS http://127.0.0.1:8501/_stcore/health
+docker compose down
+docker compose down --volumes
+```
+
+The first start downloads `BAAI/bge-small-zh-v1.5` and creates the RAG index. Ubuntu upgrades use `git pull --ff-only` followed by `docker compose up -d --build`; remove volumes only when explicitly rebuilding caches.
+
 pytest
 ```
 
