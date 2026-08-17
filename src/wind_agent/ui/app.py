@@ -2,6 +2,7 @@ import streamlit as st
 
 from wind_agent.bootstrap import build_application
 from wind_agent.ui.evidence import document_evidence_title
+from wind_agent.ui.query import run_question
 
 
 EXAMPLE_QUESTIONS = [
@@ -71,7 +72,7 @@ st.markdown(
     """,
     unsafe_allow_html=True,
 )
-st.title("海上作业记录台")
+st.title("海上风电机组维检Agent")
 st.caption("提出问题，核查来自只读告警、工单与本地规程的答案依据。")
 
 with st.sidebar:
@@ -94,9 +95,9 @@ if question:
         st.markdown(question)
     with st.chat_message("assistant"):
         with st.status("正在分析问题并检索证据", expanded=True) as status:
-            answer = get_application().ask(
-                question, on_event=lambda event: st.write(event.message)
-            )
+            answer, events = run_question(get_application(), question)
+            for event in events:
+                st.write(event.message)
             status.update(
                 label="查询完成" if not answer.error else "查询未完成",
                 state="complete" if not answer.error else "error",
