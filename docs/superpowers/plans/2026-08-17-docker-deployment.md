@@ -19,6 +19,7 @@
 - Run the application as a non-root `windagent` user.
 - Keep SQLite and Markdown source materials in the image; updating them requires rebuilding the image.
 - Do not add Nginx, TLS, domains, authentication, or production orchestration in this change.
+- Configuration-test exception approved on 2026-08-17: verify Docker artifacts through Compose parsing, image build, container inspection, mounts, and HTTP health rather than source-text assertions.
 
 ---
 
@@ -28,13 +29,11 @@
 - `compose.yaml`: define runtime configuration, port mapping, health policy, restart behavior, and persistent volumes.
 - `.dockerignore`: exclude secrets, VCS data, local environments, test artifacts, docs, and generated indexes from the build context.
 - `.env.example`: document the four supported deployment variables without containing a real secret.
-- `tests/unit/test_docker_config.py`: enforce security- and deployment-critical properties without requiring Docker for the unit test suite.
 - `README.md`: document local verification and Ubuntu deployment, upgrade, logging, stopping, and cache-removal procedures.
 
 ### Task 1: Container Build and Compose Contract
 
 **Files:**
-- Create: `tests/unit/test_docker_config.py`
 - Create: `Dockerfile`
 - Create: `compose.yaml`
 - Create: `.dockerignore`
@@ -44,76 +43,7 @@
 - Consumes: project metadata in `pyproject.toml`, the package under `src/wind_agent`, `.streamlit/config.toml`, and input materials under `Related_files`.
 - Produces: image `offshore-wind-maintenance-agent:local`; Compose service `app`; environment variables `DEEPSEEK_API_KEY`, `DEEPSEEK_MODEL`, `EMBEDDING_MODEL`, and `APP_PORT`; named volumes `rag_index` and `huggingface_cache`.
 
-- [ ] **Step 1: Write deployment contract tests**
-
-Create `tests/unit/test_docker_config.py`:
-
-```python
-from pathlib import Path
-
-
-PROJECT_ROOT = Path(__file__).resolve().parents[2]
-
-
-def read_project_file(relative_path: str) -> str:
-    return (PROJECT_ROOT / relative_path).read_text(encoding="utf-8")
-
-
-def test_dockerfile_pins_runtime_and_runs_as_non_root():
-    dockerfile = read_project_file("Dockerfile")
-
-    assert dockerfile.count("FROM python:3.11.15-slim-bookworm") == 2
-    assert "ENV PYTHONPATH=/app/src" in dockerfile
-    assert "USER windagent" in dockerfile
-    assert "DEEPSEEK_API_KEY" not in dockerfile
-    assert "src/wind_agent/ui/app.py" in dockerfile
-    assert "/_stcore/health" in dockerfile
-
-
-def test_compose_injects_secret_and_persists_runtime_caches():
-    compose = read_project_file("compose.yaml")
-
-    assert '${DEEPSEEK_API_KEY:?Set DEEPSEEK_API_KEY in .env}' in compose
-    assert '"${APP_PORT:-8501}:8501"' in compose
-    assert "rag_index:/app/data/rag_index" in compose
-    assert "huggingface_cache:/home/windagent/.cache/huggingface" in compose
-    assert "restart: unless-stopped" in compose
-    assert "/_stcore/health" in compose
-
-
-def test_env_example_contains_only_expected_deployment_variables():
-    lines = [
-        line
-        for line in read_project_file(".env.example").splitlines()
-        if line and not line.startswith("#")
-    ]
-    values = dict(line.split("=", 1) for line in lines)
-
-    assert values == {
-        "DEEPSEEK_API_KEY": "replace-with-your-deepseek-api-key",
-        "DEEPSEEK_MODEL": "deepseek-v4-flash",
-        "EMBEDDING_MODEL": "BAAI/bge-small-zh-v1.5",
-        "APP_PORT": "8501",
-    }
-
-
-def test_dockerignore_excludes_secrets_and_generated_data():
-    patterns = set(read_project_file(".dockerignore").splitlines())
-
-    assert {".git", ".env", ".env.*", "data/rag_index", "tests", "docs"} <= patterns
-```
-
-- [ ] **Step 2: Run the contract tests and verify they fail because artifacts are absent**
-
-Run:
-
-```powershell
-pytest tests/unit/test_docker_config.py -v
-```
-
-Expected: four failures containing `FileNotFoundError` for the new deployment files.
-
-- [ ] **Step 3: Create the multi-stage Dockerfile**
+- [ ] **Step 1: Create the multi-stage Dockerfile**
 
 Create `Dockerfile`:
 
@@ -167,7 +97,7 @@ HEALTHCHECK --interval=30s --timeout=10s --start-period=60s --retries=5 \
 CMD ["python", "-m", "streamlit", "run", "src/wind_agent/ui/app.py", "--server.address=0.0.0.0", "--server.port=8501", "--server.headless=true"]
 ```
 
-- [ ] **Step 4: Create the Compose service**
+- [ ] **Step 2: Create the Compose service**
 
 Create `compose.yaml`:
 
@@ -208,7 +138,7 @@ volumes:
   huggingface_cache:
 ```
 
-- [ ] **Step 5: Create the safe environment template**
+- [ ] **Step 3: Create the safe environment template**
 
 Create `.env.example`:
 
@@ -220,7 +150,7 @@ EMBEDDING_MODEL=BAAI/bge-small-zh-v1.5
 APP_PORT=8501
 ```
 
-- [ ] **Step 6: Limit the Docker build context**
+- [ ] **Step 4: Limit the Docker build context**
 
 Create `.dockerignore`:
 
@@ -249,23 +179,22 @@ docs
 tests
 ```
 
-- [ ] **Step 7: Run the contract tests and the existing offline suite**
+- [ ] **Step 5: Run the existing offline suite and repository checks**
 
 Run:
 
 ```powershell
-pytest tests/unit/test_docker_config.py -v
 pytest
 git check-ignore .env
 git diff --check
 ```
 
-Expected: four deployment contract tests pass; the full offline suite passes with the live evaluation excluded; `git check-ignore .env` prints `.env`; `git diff --check` exits 0.
+Expected: the full offline suite passes with the live evaluation excluded; `git check-ignore .env` prints `.env`; `git diff --check` exits 0. Docker-specific behavior is verified in Task 3.
 
-- [ ] **Step 8: Commit the container artifacts**
+- [ ] **Step 6: Commit the container artifacts**
 
 ```powershell
-git add Dockerfile compose.yaml .dockerignore .env.example tests/unit/test_docker_config.py
+git add Dockerfile compose.yaml .dockerignore .env.example
 git commit -m "build: add Docker deployment"
 ```
 
@@ -364,11 +293,10 @@ Run:
 
 ```powershell
 rg -n "docker compose up -d --build|DEEPSEEK_API_KEY|/_stcore/health|docker compose down --volumes" README.md
-pytest tests/unit/test_docker_config.py -v
 git diff --check
 ```
 
-Expected: each documented deployment command or value is found; all four contract tests pass; `git diff --check` exits 0.
+Expected: each documented deployment command or value is found and `git diff --check` exits 0.
 
 - [ ] **Step 3: Commit the deployment documentation**
 
