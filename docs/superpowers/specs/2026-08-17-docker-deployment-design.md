@@ -26,7 +26,7 @@
 - 通过 `${DEEPSEEK_API_KEY}` 注入必填密钥；模型名和 embedding 模型提供现有默认值并允许覆盖。
 - 通过 `${APP_PORT:-8501}:8501` 支持覆盖宿主机端口。
 - 使用 `unless-stopped` 重启策略和 `init: true` 处理容器信号及子进程。
-- 使用 Streamlit `/_stcore/health` 端点执行健康检查；首次下载 embedding 模型及创建索引可能较慢，因此设置充足的启动宽限期。
+- 使用 Streamlit `/_stcore/health` 端点执行健康检查，并为 Python 与 Streamlit 进程初始化设置启动宽限期。该检查不触发惰性加载的应用对象。
 
 Compose 使用两个 named volumes：
 
@@ -43,7 +43,7 @@ Compose 使用两个 named volumes：
 
 1. Compose 构建应用镜像并创建 named volumes。
 2. 容器启动 Streamlit，应用读取镜像中的 SQLite 与 Markdown 资料。
-3. 首次构建应用对象时，Sentence Transformers 下载 `BAAI/bge-small-zh-v1.5` 到缓存卷。
+3. 首次提问触发缓存的应用对象构建，Sentence Transformers 下载 `BAAI/bge-small-zh-v1.5` 到缓存卷。
 4. 应用在索引卷中生成 RAG 索引；后续重启复用缓存与索引。
 5. 用户请求由 Streamlit 转交给现有应用服务，并使用环境变量中的 DeepSeek 配置调用模型。
 
@@ -53,7 +53,7 @@ Compose 使用两个 named volumes：
 
 健康检查仅验证 Streamlit Web 进程能够响应，不发起付费模型调用。容器状态、日志和配置分别通过 `docker compose ps`、`docker compose logs` 和 `docker compose config` 检查。
 
-若首次模型下载失败，容器日志应保留原始异常；修复网络后重启服务即可复用已下载的缓存内容。部署文档会给出构建、启动、查看日志、升级和停止命令。
+若首次提问时模型下载失败，页面与容器日志应保留可诊断结果；修复网络后再次提问或重启服务即可复用已下载的缓存内容。部署文档会给出构建、启动、查看日志、升级和停止命令。
 
 ## 验证策略
 
