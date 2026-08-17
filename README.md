@@ -62,12 +62,6 @@ streamlit run src/wind_agent/ui/app.py
 
 页面提供问题输入、示例问题、公开执行步骤、最终回答、数据库证据表和 RAG 文档来源。
 
-## 测试与真实模型验收
-
-默认离线测试不会访问 DeepSeek，也不会执行标记为 `live_eval` 的付费案例：
-
-```powershell
-conda activate offshore-wind-agent
 ## Docker 部署
 
 ### 配置
@@ -142,6 +136,12 @@ docker compose down
 docker compose down --volumes
 ```
 
+## 测试与真实模型验收
+
+默认离线测试不会访问 DeepSeek，也不会执行标记为 `live_eval` 的付费案例：
+
+```powershell
+conda activate offshore-wind-agent
 pytest
 ```
 
