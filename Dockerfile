@@ -6,7 +6,10 @@ ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
 WORKDIR /build
 COPY pyproject.toml README.md ./
 COPY src ./src
-RUN python -m pip wheel --wheel-dir /wheels .
+RUN python -m pip install \
+        --index-url https://download.pytorch.org/whl/cpu \
+        "torch==2.13.0+cpu" \
+    && python -m pip install .
 
 FROM python:3.11.15-slim-bookworm AS runtime
 ARG APP_UID=10001
@@ -18,9 +21,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 RUN groupadd --gid "${APP_UID}" windagent \
     && useradd --uid "${APP_UID}" --gid windagent --create-home --shell /usr/sbin/nologin windagent
 WORKDIR /app
-COPY --from=builder /wheels /wheels
-RUN python -m pip install --no-cache-dir /wheels/* \
-    && rm -rf /wheels
+COPY --from=builder /usr/local /usr/local
 COPY --chown=windagent:windagent src ./src
 COPY --chown=windagent:windagent Related_files ./Related_files
 COPY --chown=windagent:windagent .streamlit ./.streamlit
