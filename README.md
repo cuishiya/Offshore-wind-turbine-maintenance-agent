@@ -68,29 +68,79 @@ streamlit run src/wind_agent/ui/app.py
 
 ```powershell
 conda activate offshore-wind-agent
-## Docker deployment
+## Docker 部署
 
-Docker Engine and Docker Compose v2 are required. Copy `.env.example` to `.env`, set `DEEPSEEK_API_KEY`, and optionally change `APP_PORT` (default `8501`).
+### 配置
+
+Docker 部署需要 Docker Engine、Docker Compose v2，以及可访问 Hugging Face 和 DeepSeek API 的网络。复制环境变量模板，只在未纳入版本控制的 `.env` 中填写真实密钥：
+
+Windows PowerShell：
 
 ```powershell
 Copy-Item .env.example .env
 notepad .env
 ```
 
+Ubuntu 24.04：
+
 ```bash
 cp .env.example .env
 chmod 600 .env
 nano .env
+```
+
+`.env` 中的 `DEEPSEEK_API_KEY` 必须替换为真实值。`APP_PORT` 默认为 `8501`，端口被占用时可改为其他宿主机端口。
+
+### 构建与启动
+
+```bash
 docker compose config
 docker compose up -d --build
 docker compose ps
 docker compose logs -f app
-curl -fsS http://127.0.0.1:8501/_stcore/health
-docker compose down
-docker compose down --volumes
 ```
 
-The first start downloads `BAAI/bge-small-zh-v1.5` and creates the RAG index. Ubuntu upgrades use `git pull --ff-only` followed by `docker compose up -d --build`; remove volumes only when explicitly rebuilding caches.
+首次提问会下载 `BAAI/bge-small-zh-v1.5` 并创建 RAG 索引，耗时取决于服务器网络；Web 健康检查不会触发这一步。模型缓存和索引分别保存在 Docker named volume 中，容器重建后仍会保留。
+
+当 `docker compose ps` 显示服务为 `healthy` 后，访问 `http://服务器IP:8501`。也可在服务器本机检查健康端点：
+
+```bash
+curl -fsS http://127.0.0.1:8501/_stcore/health
+```
+
+### Ubuntu 服务器部署与升级
+
+首次部署：
+
+```bash
+read -r -p "GitHub HTTPS URL: " REPOSITORY_URL
+git clone "$REPOSITORY_URL"
+cd "$(basename "$REPOSITORY_URL" .git)"
+cp .env.example .env
+chmod 600 .env
+nano .env
+docker compose up -d --build
+```
+
+后续升级：
+
+```bash
+git pull --ff-only
+docker compose up -d --build
+docker compose ps
+```
+
+停止服务但保留模型缓存和 RAG 索引：
+
+```bash
+docker compose down
+```
+
+只有在明确需要重新下载模型并重建索引时，才删除持久卷；以下命令会删除这两个可恢复但需重新生成的缓存：
+
+```bash
+docker compose down --volumes
+```
 
 pytest
 ```
